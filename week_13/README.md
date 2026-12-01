@@ -25,3 +25,5 @@
 | 2 | [Бустинг против foundation-модели: бизнес-признаки, дообучение, интерпретация](part_2/2.%20%D0%91%D1%83%D1%81%D1%82%D0%B8%D0%BD%D0%B3%20%D0%BF%D1%80%D0%BE%D1%82%D0%B8%D0%B2%20foundation-%D0%BC%D0%BE%D0%B4%D0%B5%D0%BB%D0%B8.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/alex-hse-repository/time-series-cu-2026/blob/main/week_13/part_2/2.%20%D0%91%D1%83%D1%81%D1%82%D0%B8%D0%BD%D0%B3%20%D0%BF%D1%80%D0%BE%D1%82%D0%B8%D0%B2%20foundation-%D0%BC%D0%BE%D0%B4%D0%B5%D0%BB%D0%B8.ipynb) |
 
 Для раздела 5 ноутбука «Foundation-модели на практике» (агенты) нужен ключ OpenAI: в Colab добавьте секрет `OPENAI_API_KEY`. Без ключа раздел пропускается.
+
+Трейсы раздела 5: что LLM отвечали агенту и TimeCopilot, `gpt-6-luna`, `qwen3.8-27b` и `gpt-6.2-sol` рядом, в [part_2/agent_traces.html](part_2/agent_traces.html). GitHub показывает только исходный код страницы: скачайте файл и откройте его в браузере.
