@@ -19,4 +19,6 @@ dependencies = [
   "chronos-forecasting~=2.3.2",
   "timesfm[torch]~=3.0.2",
   "lightgbm~=4.6",
+  "mlforecast~=1.1.0",
+  "hierarchicalforecast~=1.5.3",
 ]
