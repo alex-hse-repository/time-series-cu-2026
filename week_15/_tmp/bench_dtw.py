@@ -48,15 +48,15 @@ if "aeon_pw" in which:
     timed("aeon dtw pairwise, window=0.02", lambda: dtw_pairwise_distance(X, window=0.02, n_jobs=N_JOBS))
 
 if "aeon_km" in which:
-    from aeon.clustering import KASBA, TimeSeriesKMeans, TimeSeriesKShape
-    timed("aeon KShape", lambda: TimeSeriesKShape(n_clusters=K, random_state=0).fit(X[:, None, :]))
+    from aeon.clustering import KASBA, KShape, TimeSeriesKMeans
+    timed("aeon KShape", lambda: KShape(n_clusters=K, random_state=0).fit(X[:, None, :]))
     timed("aeon KASBA (msm, fast elastic k-means)", lambda: KASBA(n_clusters=K, random_state=0).fit(X[:, None, :]))
     timed("aeon TSKMeans dtw+mean, w=0.02", lambda: TimeSeriesKMeans(
         n_clusters=K, distance="dtw", distance_params={"window": 0.02}, averaging_method="mean",
-        n_init=1, max_iter=20, random_state=0).fit(X[:, None, :]))
+        n_init=1, max_iter=20, random_state=0, n_jobs=N_JOBS).fit(X[:, None, :]))
     timed("aeon TSKMeans dtw+DBA, w=0.02", lambda: TimeSeriesKMeans(
         n_clusters=K, distance="dtw", distance_params={"window": 0.02}, averaging_method="ba",
-        n_init=1, max_iter=10, random_state=0).fit(X[:, None, :]))
+        n_init=1, max_iter=10, random_state=0, n_jobs=N_JOBS).fit(X[:, None, :]))
 
 if "tslearn" in which:
     from tslearn.clustering import KShape, TimeSeriesKMeans
