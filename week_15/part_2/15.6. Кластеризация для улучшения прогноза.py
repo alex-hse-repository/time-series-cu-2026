@@ -8,7 +8,7 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.4
 #   kernelspec:
-#     display_name: ts-cu-2026-week15
+#     display_name: "Python (ts-cu-2026 \xB7 week 15)"
 #     language: python
 #     name: ts-cu-2026-week15
 # ---

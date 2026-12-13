@@ -8,7 +8,7 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.4
 #   kernelspec:
-#     display_name: ts-cu-2026-week15
+#     display_name: "Python (ts-cu-2026 \xB7 week 15)"
 #     language: python
 #     name: ts-cu-2026-week15
 # ---
@@ -163,6 +163,12 @@ pd.DataFrame(
     {"начало окна": year_local[found_idx], "день недели": year_local[found_idx].day_name(), "расстояние": found[:, 0].astype(float)}
 ).round(3)
 
+# %%
+fig, ax = plt.subplots(figsize=(8, 3))
+for i in found_idx:
+    ax.plot(T[i : i + m], alpha=0.7)
+ax.set_title("Вхождения лучшего мотива (абсолютные значения)");
+
 # %% [markdown]
 # Ближайшие к Рождеству сутки — воскресенья.
 
@@ -297,6 +303,7 @@ def backtest(start):
 pd.Series(
     {
         f"вся история (c {y.index[0].date()})": backtest(y.index[0]),
+        f"первая граница FLUSS (c {year_local[boundaries[0]].date()})": backtest(year_local[boundaries[0]]),
         f"после границы FLUSS (c {cut.date()})": backtest(cut),
     },
     name="MAE, декабрь 2014",

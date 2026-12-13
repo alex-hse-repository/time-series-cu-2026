@@ -34,7 +34,7 @@ if "google.colab" in sys.modules:
 # 3. **алгоритм** — k-means, k-medoids, иерархическая, SOM, ...;
 # 4. **прототип** — чем представлен кластер: средним, медоидом, специальным центроидом.
 #
-# Таксономия из обзора Paparrizos et al. (2024), *Bridging the Gap: A Decade Review of Time-Series Clustering Methods*:
+# Таксономия из обзора [Paparrizos et al. (2024), *Bridging the Gap: A Decade Review of Time-Series Clustering Methods*](https://arxiv.org/html/2412.20582v1):
 #
 # | Группа | Идея | Примеры |
 # |---|---|---|
@@ -150,6 +150,12 @@ plot_clusters(X, kmeans.labels_, kmeans.cluster_centers_, "k-means, евклид
 a, b = X[y == 3][0], X[y == 3][1]
 cost = dtw_cost_matrix(a, b, window=0.1)
 path, dist = dtw_alignment_path(a, b, window=0.1)
+print(f"евклид: {np.linalg.norm(a - b):.2f}, DTW: {np.sqrt(dist):.2f}")
+plot_pairwise_distance_matrix(cost, a, b, path);
+
+# %%
+cost = dtw_cost_matrix(a, b, window=0.3)
+path, dist = dtw_alignment_path(a, b, window=0.5)
 print(f"евклид: {np.linalg.norm(a - b):.2f}, DTW: {np.sqrt(dist):.2f}")
 plot_pairwise_distance_matrix(cost, a, b, path);
 
