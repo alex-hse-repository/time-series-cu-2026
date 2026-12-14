@@ -6,7 +6,7 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.4
+#       jupytext_version: 1.19.8
 #   kernelspec:
 #     display_name: "Python (ts-cu-2026 \xB7 week 15)"
 #     language: python
@@ -31,7 +31,7 @@ if "google.colab" in sys.modules:
 #
 # | Вопрос | AutoGluon |
 # |---|---|
-# | Пространство поиска | зоопарк готовых моделей: статистические (ETS, Theta, ...), табличные (LightGBM на лагах), нейросетевые (DeepAR, PatchTST, TFT, ...), предобученные (Chronos-2, Toto) |
+# | Пространство поиска | зоопарк готовых моделей: статистические (ETS, Theta, ...), табличные (LightGBM на лагах), нейросетевые (DeepAR, PatchTST, TFT, ...), предобученные (Chronos, Toto) |
 # | Валидация | последние `prediction_length` точек каждого ряда (одно или несколько окон) |
 # | Стратегия поиска | каждая модель обучается с дефолтными гиперпараметрами из пресета, опционально — HPO; поверх — жадный взвешенный ансамбль |
 # | Бюджет | `time_limit` на весь `fit` |
@@ -39,108 +39,108 @@ if "google.colab" in sys.modules:
 #
 # Главная идея AutoGluon — не искать одну лучшую модель, а обучить набор сильных разнородных моделей и
 # смешать их прогнозы.
+#
+# Нам понадобятся всего два класса:
+#
+# - `TimeSeriesDataFrame` — контейнер для рядов;
+# - `TimeSeriesPredictor` — обучение и перебор моделей.
+
+# %% [markdown]
+# ## Загрузка данных (`TimeSeriesDataFrame`)
 
 # %%
-import time
-import warnings
-
-import matplotlib.pyplot as plt
 import pandas as pd
-import torch
-from autogluon.common import space
-from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
-from autogluon.timeseries.configs.hyperparameter_presets import get_hyperparameter_presets
-
-warnings.filterwarnings("ignore")
-plt.rcParams.update({"figure.dpi": 110, "axes.grid": True, "grid.alpha": 0.3})
-SEED = 0
+from autogluon.timeseries import TimeSeriesDataFrame
 
 # %% [markdown]
-# ## 1. Данные
+# Для примера используем 200 почасовых рядов из M4 Hourly.
 #
-# 200 почасовых рядов из M4 Hourly, горизонт прогноза — 48 часов. Последние 48 точек каждого ряда — holdout,
-# AutoGluon их не видит. Формат AutoGluon — long-таблица `item_id × timestamp → target` (`TimeSeriesDataFrame`,
-# наследник `pd.DataFrame`).
+# Формат данных — long-таблица:
+# - `item_id` — идентификатор ряда;
+# - `timestamp` — временная метка;
+# - `target` — значение ряда.
+#
+# Дополнительные колонки (ковариаты) задаются в той же таблице — см. раздел «Для самостоятельного изучения».
 
 # %%
-H = 48
-TIME_LIMIT = 300  # секунд на один fit
+df = pd.read_csv("https://autogluon.s3.amazonaws.com/datasets/timeseries/m4_hourly_subset/train.csv")
+df.head()
 
-df = pd.read_csv("https://autogluon.s3.amazonaws.com/datasets/timeseries/m4_hourly_subset/test.csv")
-full = TimeSeriesDataFrame.from_data_frame(df, id_column="item_id", timestamp_column="timestamp")
-train, _ = full.train_test_split(prediction_length=H)  # train = full без последних H точек каждого ряда
-
-print(f"рядов: {full.num_items}, длина: {full.num_timesteps_per_item().min()}–{full.num_timesteps_per_item().max()}")
-full.head()
+# %%
+train_data = TimeSeriesDataFrame.from_data_frame(
+    df,
+    id_column="item_id",
+    timestamp_column="timestamp"
+)
+train_data.head()
 
 # %% [markdown]
-# Метрика — MASE с сезонностью 24 (AutoGluon выводит её из частоты). В лидербордах AutoGluon все метрики
+# `TimeSeriesDataFrame` наследуется от `pd.DataFrame`: доступны все методы pandas плюс методы для работы с рядами.
+
+# %%
+train_data.info()
+
+# %%
+train_data.num_items # Количество рядов в датасете
+
+# %%
+train_data.num_timesteps_per_item() # Длина рядов
+
+# %% [markdown]
+# `train_test_split` отрезает последние `prediction_length` точек каждого ряда: `train` — ряды без них,
+# `test` — ряды целиком.
+
+# %%
+train, test = train_data.train_test_split(prediction_length=48) # Time Series Split: train_data[:-prediction_length], train_data
+
+# %%
+train.tail()
+
+# %%
+test.tail()
+
+# %% [markdown]
+# ## Перебор моделей (`TimeSeriesPredictor.fit`)
+
+# %%
+from autogluon.timeseries import TimeSeriesPredictor
+
+# %% [markdown]
+# Метрика — MASE с сезонностью 24 (AutoGluon выводит её из частоты ряда). В логах и лидербордах AutoGluon все метрики
 # приведены к виду «больше — лучше», поэтому MASE там со знаком минус.
-#
-# Все результаты складываем в одну таблицу.
 
 # %%
-results = {}
-
-
-def fit_and_score(name, **fit_kwargs):
-    """Обучает TimeSeriesPredictor, записывает MASE на holdout и время, возвращает predictor."""
-    predictor = TimeSeriesPredictor(prediction_length=H, eval_metric="MASE", path=f"ag_models/{name}", verbosity=0)
-    start = time.perf_counter()
-    predictor.fit(train, random_seed=SEED, **fit_kwargs)
-    seconds = time.perf_counter() - start
-    mase = -predictor.evaluate(full)["MASE"]  # прогноз от конца train, сравнение с последними H точками full
-    results[name] = {"MASE": mase, "время fit, с": seconds, "лучшая модель": predictor.model_best}
-    return predictor
-
-
-def show_results():
-    return pd.DataFrame(results).T.astype({"MASE": float, "время fit, с": float}).round(3)
-
+predictor = TimeSeriesPredictor(
+    prediction_length=48, # Горизонт прогнозирования, по дефолту валидация на последнем фолде
+    path="ag_models/m4-hourly", # Сюда сохраняем обученные модели
+    target="target",
+    eval_metric="MASE", # Метрика для оптимизации
+)
 
 # %% [markdown]
-# ## 2. Планка: сезонный наивный прогноз
-#
-# Прогноз = значение сутки назад. Это тоже модель AutoGluon, обучаем её тем же `fit`.
-
-# %%
-fit_and_score("сезонный наивный", hyperparameters={"SeasonalNaive": {}})
-show_results()
-
-# %% [markdown]
-# ## 3. Запуск из коробки: пресет
-#
 # Пресет задаёт пространство поиска и протокол валидации:
 #
 # | Пресет | Модели | Валидация |
 # |---|---|---|
-# | `medium_quality` | `light`: статистические + табличные + небольшие предобученные | 1 окно |
+# | `medium_quality` | `light`: статистические + табличные + небольшие предобученные (Chronos-2 small, Toto) | 1 окно |
 # | `high_quality` | `default`: + AutoETS, DeepAR, TFT, Chronos-2 (в т.ч. дообучение) | 1 окно |
 # | `best_quality` | `default` | несколько окон (`auto`) |
 #
-# Состав набора `light`:
+# **Валидация.** По умолчанию модели сравниваются на одном окне — последних `prediction_length` точках train.
+# Это шумная оценка, а по ней выбираются модели и веса ансамбля. `num_val_windows=k` — бэктест на `k` окнах,
+# сдвинутых на `val_step_size`; цена — в `k` раз больше обучений. `refit_every_n_windows` — как часто переобучать
+# модели между окнами.
 
 # %%
-get_hyperparameter_presets()["light"]
-
-# %% [markdown]
-# Предобученные модели (Chronos-2, Toto) разберём отдельно в разделе 6, здесь их исключаем.
-
-# %%
-FOUNDATION = ["Chronos2", "Toto2"]
-
-predictor = fit_and_score(
-    "medium_quality", presets="medium_quality", time_limit=TIME_LIMIT, excluded_model_types=FOUNDATION
+predictor.fit(
+    train_data,
+    presets="medium_quality", # Выбираем множество моделей
+    time_limit=600, # Ограничиваем время перебора
+    num_val_windows=1, # Default: валидация на 1 фолде
+    val_step_size=48, # Default: сдвиг между окнами = горизонт предсказания
+    enable_ensemble=True, # Default: замешиваем лучшие модели
+    random_seed=123 # Кто бы знал почему не 42....
 )
-show_results()
-
-# %% [markdown]
-# **Что нашёл поиск.** `leaderboard(full)` — все обученные модели: `score_val` — качество на валидационном окне
-# (по нему выбирают модель и строят ансамбль), `score_test` — на holdout.
-
-# %%
-leaderboard = predictor.leaderboard(full)
-leaderboard[["model", "score_test", "score_val", "fit_time_marginal", "pred_time_test"]].round(3)
 
 # %% [markdown]
 # Ансамбль — взвешенное среднее прогнозов моделей. Веса подбираются жадно (Caruana ensemble selection): на каждом шаге
@@ -150,114 +150,116 @@ leaderboard[["model", "score_test", "score_val", "fit_time_marginal", "pred_time
 predictor.info()["model_info"]["WeightedEnsemble"]["model_weights"]
 
 # %% [markdown]
-# Прогноз вероятностный: кроме среднего, каждая модель выдаёт квантили (по умолчанию 0.1, …, 0.9).
+# ## Получение предсказаний (`TimeSeriesPredictor.predict`)
+#
+# По умолчанию используется лучшая модель на валидации. Прогноз вероятностный: кроме среднего, модель выдаёт
+# квантили (по умолчанию 0.1, …, 0.9).
 
 # %%
-predictions = predictor.predict(train)
+predictions = predictor.predict(train_data) # Как рисуются квантили -- зависит от модели(naive, ML, stat, DL)
 predictions.head()
 
+# %% [markdown]
+# Отрисуем предсказания и тестовые данные (`test.csv` — те же ряды, продлённые на 48 точек).
+
 # %%
-predictor.plot(full, predictions, quantile_levels=[0.1, 0.9], max_history_length=240, item_ids=full.item_ids[::50]);
+import matplotlib.pyplot as plt
+
+test_data = TimeSeriesDataFrame.from_path("https://autogluon.s3.amazonaws.com/datasets/timeseries/m4_hourly_subset/test.csv")
+predictor.plot(test_data, predictions, quantile_levels=[0.1, 0.9], max_history_length=200, max_num_item_ids=4);
 
 # %% [markdown]
-# ## 4. Управляем пространством поиска
+# ## Оценка качества на произвольной выборке (`TimeSeriesPredictor.leaderboard`)
 #
-# ### 4.1. Свой набор моделей
+# `leaderboard(data)` — все обученные модели: `score_val` — качество на валидационном окне
+# (по нему выбирают модель и строят ансамбль), `score_test` — на переданных данных.
+
+# %%
+predictor.leaderboard(
+    data=test_data,
+    cutoff=-48, # Качество на последнем фолде
+    extra_metrics=["MAE", "MAPE"],
+)
+
+# %% [markdown]
+# # Варианты перебора
+
+# %% [markdown]
+# ### 1. Пресет
+#
+# Разобран выше: `presets="medium_quality"` / `"high_quality"` / `"best_quality"`.
+
+# %% [markdown]
+# ### 2. Конкретные модели + конкретные гиперпараметры
 #
 # `hyperparameters` — словарь «тип модели → гиперпараметры». Список словарей обучает несколько вариантов одной
-# модели. Добавим нейросетевые модели и вариант LightGBM без суточного дифференцирования (по умолчанию
-# `RecursiveTabular` применяет `differences=[24]`).
+# модели, `ag_args.name_suffix` различает их в лидерборде.
+#
+# Chronos-Bolt — трансформер, предобученный на большом корпусе рядов:
+# - zero-shot: модель не обучается на наших данных, а прогнозирует по контексту каждого ряда;
+# - дообучение (`fine_tune=True`): несколько шагов градиента на наших рядах.
 
 # %%
-hyperparameters = {
-    "SeasonalNaive": {},
-    "AutoETS": {},
-    "RecursiveTabular": [
-        {},
-        {"differences": [], "ag_args": {"name_suffix": "NoDiff"}},
-    ],
-    "DirectTabular": {},
-    "PatchTST": {},
-    "DeepAR": {},
-}
-predictor_custom = fit_and_score("свой набор моделей", hyperparameters=hyperparameters, time_limit=TIME_LIMIT)
-predictor_custom.leaderboard(full)[["model", "score_test", "score_val", "fit_time_marginal"]].round(3)
+predictor = TimeSeriesPredictor(
+    prediction_length=48, # Горизонт прогнозирования, по дефолту валидация на последнем фолде
+    path="ag_models/m4-hourly-2", # Сюда сохраняем обученные модели
+    target="target",
+    eval_metric="MASE", # Метрика для оптимизации
+)
+
+predictor.fit( # Будет обучатсья 5 моделй
+    train_data=train_data,
+    hyperparameters={
+        "Chronos": [
+            {"model_path": "bolt_small", "ag_args": {"name_suffix": "ZeroShot"}},
+            {"model_path": "bolt_small", "fine_tune": True, "ag_args": {"name_suffix": "FineTuned"}},
+        ],
+        "DeepAR": {},
+        "Theta": [
+            {"decomposition_type": "additive"},
+            {"seasonal_period": 1},
+        ],
+    },
+    time_limit=600,
+    enable_ensemble=False,
+)
 
 # %% [markdown]
-# ### 4.2. Подбор гиперпараметров (HPO)
+# ### 3. Конкретные модели + случайные гиперпараметры из пространства (HPO)
 #
 # Вместо значения гиперпараметра передаём пространство (`space.Categorical`, `space.Int`, `space.Real`) и
 # `hyperparameter_tune_kwargs`: число попыток и стратегию поиска. Каждая попытка — отдельная модель в лидерборде.
 
 # %%
-hpo_hyperparameters = {
-    "RecursiveTabular": {
-        "lags": space.Categorical([1, 2, 3, 24], list(range(1, 25)), list(range(1, 25)) + [48, 72, 168]),
-        "differences": space.Categorical([], [24]),
-        "target_scaler": space.Categorical("standard", "mean_abs"),
-    },
-}
-predictor_hpo = fit_and_score(
-    "HPO RecursiveTabular",
-    hyperparameters=hpo_hyperparameters,
-    hyperparameter_tune_kwargs={"num_trials": 8, "searcher": "random", "scheduler": "local"},
-    time_limit=TIME_LIMIT,
+from autogluon.common import space
+
+predictor = TimeSeriesPredictor(
+    prediction_length=48, # Горизонт прогнозирования, по дефолту валидация на последнем фолде
+    path="ag_models/m4-hourly-3", # Сюда сохраняем обученные модели
+    target="target",
+    eval_metric="MASE", # Метрика для оптимизации
 )
-predictor_hpo.leaderboard(full)[["model", "score_test", "score_val", "fit_time_marginal"]].round(3)
 
-# %% [markdown]
-# ## 5. Валидация: одно окно или несколько
-#
-# По умолчанию модели сравниваются на одном окне — последних `H` точках train. Это шумная оценка: по ней выбираются
-# модели и веса ансамбля. `num_val_windows=k` — бэктест на `k` окнах, сдвинутых на `val_step_size` (по умолчанию `H`);
-# цена — в `k` раз больше обучений. `refit_every_n_windows` — как часто переобучать модели между окнами.
-
-# %%
-predictor_3w = fit_and_score(
-    "medium_quality, 3 окна", presets="medium_quality", time_limit=TIME_LIMIT, excluded_model_types=FOUNDATION,
-    num_val_windows=3,
-)
-pd.concat(
-    {
-        "1 окно": predictor.leaderboard(full).set_index("model")[["score_val", "score_test"]],
-        "3 окна": predictor_3w.leaderboard(full).set_index("model")[["score_val", "score_test"]],
-    },
-    axis=1,
-).round(3)
-
-# %% [markdown]
-# ## 6. Предобученные модели: Chronos-2
-#
-# Chronos-2 — трансформер, предобученный на большом корпусе рядов. Zero-shot режим: модель не обучается на наших
-# данных, а прогнозирует по контексту каждого ряда. Дообучение (`fine_tune=True`) — несколько шагов градиента на
-# наших рядах. Обоим режимам нужен GPU (в Colab — T4).
-#
-# - `autogluon/chronos-2` — 120M параметров, zero-shot;
-# - `autogluon/chronos-2-small` — 28M параметров, дообучение.
-
-# %%
-if torch.cuda.is_available():
-    predictor_chronos = fit_and_score(
-        "Chronos-2",
-        hyperparameters={
-            "Chronos2": [
-                {"model_path": "autogluon/chronos-2", "ag_args": {"name_suffix": "ZeroShot"}},
-                {"model_path": "autogluon/chronos-2-small", "fine_tune": True, "ag_args": {"name_suffix": "SmallFineTuned"}},
-            ]
+predictor.fit(
+    train_data,
+    hyperparameters={
+        "DeepAR": {
+            "hidden_size": space.Int(20, 100),
+            "dropout_rate": space.Categorical(0.1, 0.3),
         },
-        time_limit=TIME_LIMIT,
-    )
-    display(predictor_chronos.leaderboard(full)[["model", "score_test", "score_val", "fit_time_marginal", "pred_time_test"]].round(3))
-else:
-    print("GPU не найден — раздел пропущен")
+    },
+    hyperparameter_tune_kwargs={
+        "num_trials": 10, # Будет перебирваться 10 рандомных моделей из заданного пространства
+        "scheduler": "local",
+        "searcher": "random",
+    },
+    time_limit=600,
+    enable_ensemble=False,
+)
 
 # %% [markdown]
-# ## 7. Итоги
-
-# %%
-show_results().sort_values("MASE")
-
-# %% [markdown]
+# ## Итоги
+#
 # - AutoGluon — это пресет моделей + ансамбль. Основной рычаг — состав `hyperparameters` и бюджет `time_limit`;
 #   HPO отдельных моделей — второстепенный.
 # - Лидерборд показывает `score_val` и `score_test` рядом: выбор модели по одному окну валидации шумный,
@@ -278,5 +280,5 @@ show_results().sort_values("MASE")
 #
 # - статические признаки рядов: `TimeSeriesDataFrame(..., static_features=df_static)`;
 # - `predictor.refit_full()` — переобучить выбранные модели на train + валидации;
-# - `predictor.feature_importance(full)` — важность ковариат через перестановки;
+# - `predictor.feature_importance(test_data)` — важность ковариат через перестановки;
 # - `predictor.backtest_predictions(...)` — прогнозы на нескольких окнах бэктеста.
