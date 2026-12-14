@@ -21,7 +21,7 @@ import sys
 if "google.colab" in sys.modules:
     # !pip install uv -q
     # !wget https://raw.githubusercontent.com/alex-hse-repository/time-series-cu-2026/refs/heads/main/week_15/pyproject.toml -q
-    # !uv pip install -r pyproject.toml --system -q
+    # !uv pip install -r pyproject.toml --group lightautoml --system -q
     os.kill(os.getpid(), 9)  # force runtime restart
 
 # %% [markdown]
