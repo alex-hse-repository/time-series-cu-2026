@@ -20,6 +20,7 @@
 | 12 | Нейросетевые модели (2): PatchTST, TSMixer, TFT                    | [`week_12`](week_12/README.md) |
 | 13 | Foundation-модели для временных рядов                              | [`week_13`](week_13/README.md) |
 | 14 | Соревнования по прогнозированию                                    | [`week_14`](week_14/README.md) |
+| 15 | AutoML и кластеризация временных рядов                             | [`week_15`](week_15/README.md) |
 
 Структура каталога занятия одинаковая: `part_1/`, `part_2/` с ноутбуками, свои `pyproject.toml` и `uv.lock`, `README.md` со списком ноутбуков и ссылками на Colab.
 

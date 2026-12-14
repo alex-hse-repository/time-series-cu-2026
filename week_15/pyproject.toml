@@ -1,0 +1,50 @@
+[project]
+name = "seminar-15"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+
+# Общее для всех ноутбуков. Каждый ноутбук ставит сверху только свою группу:
+#   uv pip install -r pyproject.toml --group <группа> --system
+dependencies = [
+  "matplotlib~=3.11.1",
+  "ipykernel~=7.3.0",
+  "ipywidgets~=8.1.8",
+  "jinja2~=3.1",
+  "nbclient~=0.11.0",
+  "jupytext~=1.19.8",
+]
+
+[dependency-groups]
+# Часть 1. AutoML — по группе на библиотеку
+autogluon = [
+  "autogluon.timeseries~=1.6.3",
+]
+lightautoml = [
+  "lightautoml~=0.4.2",
+  # lightautoml 0.4.2 пинит statsmodels<=0.14.0, который не работает со scipy>=1.16
+  "scipy<1.16",
+]
+autots = [
+  "autots~=1.0.5",
+]
+# Часть 2. Кластеризация и прогноз
+clustering = [
+  "aeon~=1.6.0",
+  "minisom~=2.3.6",
+  "skforecast~=0.27.0",
+  "lightgbm~=4.6",
+  "stumpy~=1.14.1",
+]
+
+[tool.uv]
+# каждая группа разрешается в uv.lock отдельно, ставятся по одной: uv sync --group <группа>
+conflicts = [
+  [
+    { group = "autogluon" },
+    { group = "lightautoml" },
+    { group = "autots" },
+    { group = "clustering" },
+  ],
+]
